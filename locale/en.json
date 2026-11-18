@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "title": "Zhifei simulator",
+    "description": "Open Zhifei simulator from the Harness sidebar, pick a person, car, or boat in natural language, and watch the drone frame and trail it at a set distance.",
+    "detail": "docs/DETAIL.md"
+  },
+  "panel": "Zhifei simulator"
+}

@@ -1,0 +1,67 @@
+{
+  "name": "dsh-zhifei-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "River-side drone tracking sandbox for DeepSeek Harness: choose a person, car, or boat in natural language and watch the drone frame and trail it.",
+  "license": "MIT",
+  "author": "unhurriedly",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unhurriedly/dsh-zhifei-simulator.git"
+  },
+  "homepage": "https://github.com/unhurriedly/dsh-zhifei-simulator#readme",
+  "bugs": {
+    "url": "https://github.com/unhurriedly/dsh-zhifei-simulator/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "drone",
+    "simulation",
+    "canvas"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "index.html",
+    "ui.css",
+    "app.js",
+    "engine.js",
+    "scene.js",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && node --check app.js && node --check engine.js && node --check scene.js && node test/smoke.cjs",
+    "test": "node test/smoke.cjs",
+    "test:browser": "node test/browser.cjs",
+    "build": "node build.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.58.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}

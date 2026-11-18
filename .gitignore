@@ -1,0 +1,5 @@
+node_modules/
+dist/
+智飞模拟器.html
+.DS_Store
+*.log
