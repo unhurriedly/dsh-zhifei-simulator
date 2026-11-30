@@ -20,13 +20,26 @@
       drone: {x: -14, z: -68, height: 120, heading: 0.18, pitch: 1.01},
       actors: seeds.map(([type,x,z,v,color,name]) => ({
         type,x,z,color,name,id: `${type}-${count[type] = (count[type] || 0) + 1}`,heading: v > 0 ? 0 : pi
-      })), targetId: null, angle: 0.65, zoom: 1, time: 0, speed: 18, followDistance: 10, paused: false, status: 'Standby'
+      })), targetId: null, angle: 0.65, zoom: 1, time: 0, speed: 18, followDistance: 10, hold: false, paused: false, status: 'Standby'
     });
+  }
+  function followRadius() { return Math.max(0, Math.min(40, Number(state.followDistance) || 0)); }
+  function withinFollow(a) {
+    const radius = followRadius();
+    return radius > 0 && Math.hypot(a.x - state.drone.x, a.z - state.drone.z) <= radius;
+  }
+  // A gimbal only tilts, so a stationary drone must face the subject to keep it framed.
+  function aim(dt, a) {
+    const d = state.drone, x = a.x - d.x, z = a.z - d.z, remaining = Math.hypot(x, z);
+    const yaw = (remaining < 0.01 ? a.heading : Math.atan2(x, z)) - d.heading;
+    const blend = -Math.expm1(-dt * 3);
+    d.heading += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * blend;
+    d.pitch += (Math.atan2(d.height, remaining) - d.pitch) * blend;
   }
   function select(id) {
     const a = state.actors.find(a => a.id === id);
     if (!a) return '未找到该场景目标。';
-    revision++; manual = false; pending = []; state.targetId = id; state.status = 'Tracking';
+    revision++; manual = false; pending = []; state.targetId = id; state.status = 'Tracking'; state.hold = withinFollow(a);
     return `正在跟踪${a.name}。`;
   }
   function clarify(list) {
@@ -39,7 +52,7 @@
     const s = String(input ?? '').trim().toLowerCase();
     revision++;
     if (stopCommand.test(s)) {
-      pending = []; manual = false; state.targetId = null; state.status = 'Standby'; return '已停止跟踪，保持悬停。';
+      pending = []; manual = false; state.hold = false; state.targetId = null; state.status = 'Standby'; return '已停止跟踪，保持悬停。';
     }
     const named = state.actors.filter(a => s.includes(a.id) || s.includes(a.name.toLowerCase()));
     if (named.length === 1) return select(named[0].id);
@@ -73,10 +86,15 @@
   }
   function drag(x,z) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    revision++; manual = true; state.status = 'Manual';
+    revision++; manual = true; state.hold = false; state.status = 'Manual';
     state.drone.x = Math.max(-100,Math.min(100,x)); state.drone.z = Math.max(-85,Math.min(85,z));
   }
-  function endDrag() { manual = false; state.status = state.targetId ? 'Tracking' : 'Standby'; }
+  function endDrag() {
+    manual = false;
+    state.status = state.targetId ? 'Tracking' : 'Standby';
+    const a = state.actors.find(a => a.id === state.targetId);
+    state.hold = a ? withinFollow(a) : false;
+  }
   function update(dt) {
     if (state.paused || !Number.isFinite(dt) || dt <= 0) return;
     state.time += dt;
@@ -87,19 +105,22 @@
     });
     const a = state.actors.find(a => a.id === state.targetId);
     if (!a || manual) return;
+    const d = state.drone, radius = followRadius();
+    // Inside the follow radius the drone stays put and only rotates; once the
+    // subject leaves the radius it resumes trailing flight.
+    if (state.hold) {
+      if (Math.hypot(a.x-d.x, a.z-d.z) > radius) state.hold = false;
+      else { aim(dt, a); return; }
+    }
     // Hold position behind the subject, opposite its direction of travel. Zero means overhead.
-    const trailing = Math.max(0, Math.min(40, Number(state.followDistance) || 0));
+    const trailing = radius;
     const tx = Math.max(-100, Math.min(100, a.x - Math.sin(a.heading) * trailing));
     const tz = Math.max(-85, Math.min(85, a.z - Math.cos(a.heading) * trailing));
-    const d = state.drone, dx = tx-d.x, dz = tz-d.z;
+    const dx = tx-d.x, dz = tz-d.z;
     const dist = Math.hypot(dx,dz), step = Math.max(0,state.speed)*dt;
     if (dist <= step) { d.x = tx; d.z = tz; }
     else { d.x += dx*(step/dist); d.z += dz*(step/dist); }
-    const x = a.x-d.x, z = a.z-d.z, remaining = Math.hypot(x,z);
-    const yaw = (remaining < 0.01 ? a.heading : Math.atan2(x,z))-d.heading;
-    const blend = -Math.expm1(-dt*3);
-    d.heading += Math.atan2(Math.sin(yaw),Math.cos(yaw))*blend;
-    d.pitch += (Math.atan2(d.height,remaining)-d.pitch)*blend;
+    aim(dt, a);
   }
   async function streamCommand(text, {endpoint,model,key,onDelta,signal} = {}) {
     if (stopCommand.test(String(text).trim())) return command(text);

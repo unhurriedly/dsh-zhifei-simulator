@@ -74,6 +74,30 @@ async function main() {
     assert.ok(walk.gap > 9 && walk.gap < 11, `walking gap ${walk.gap}`)
     assert.ok(walk.pitch > 1.4, `camera pitch ${walk.pitch}`)
 
+    // A subject already inside the follow radius is framed by rotation only.
+    await page.evaluate(() => {
+      Sim.reset()
+      const person = Sim.state.actors.find((actor) => actor.id === 'person-1')
+      Sim.state.drone.x = person.x
+      Sim.state.drone.z = person.z - 5
+    })
+    await send('跟踪行人')
+    await send('第一个')
+    assert.equal(await page.evaluate(() => Sim.state.hold), true)
+    assert.match(await page.locator('#log').innerText(), /原地转向跟拍/)
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('原地跟拍'))
+    const parked = await page.evaluate(() => ({ x: Sim.state.drone.x, z: Sim.state.drone.z }))
+    await page.waitForTimeout(500)
+    const still = await page.evaluate(() => ({ x: Sim.state.drone.x, z: Sim.state.drone.z }))
+    assert.ok(Math.abs(still.x - parked.x) < 1e-9 && Math.abs(still.z - parked.z) < 1e-9, 'drone moved while holding')
+    await page.evaluate(() => {
+      const person = Sim.state.actors.find((actor) => actor.id === 'person-1')
+      person.z = Sim.state.drone.z + 20
+    })
+    await page.waitForFunction(() => Sim.state.hold === false)
+    await page.waitForTimeout(400)
+    assert.ok(await page.evaluate((before) => Math.abs(Sim.state.drone.z - before.z) > 0.2, parked), 'drone did not leave the hold position')
+
     await page.locator('#distance').evaluate((element) => {
       element.value = '24'
       element.dispatchEvent(new Event('input', { bubbles: true }))
@@ -112,7 +136,7 @@ async function main() {
     assert.ok(!(await page.locator('#log').innerText()).includes('玩家genzong'))
 
     assert.equal(errors.length, 0, errors.join('\n'))
-    console.log('PASS browser: plugin route, branding, tracking conversation, 10 m follow, sliders, pause hint, settings, reset, mobile layout and IME guard.')
+    console.log('PASS browser: plugin route, tracking conversation, hold-radius switching, 10 m follow, sliders, pause hint, settings, reset, mobile layout and IME guard.')
   } finally {
     await browser.close()
     await new Promise((resolve) => server.close(resolve))

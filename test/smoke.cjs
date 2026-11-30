@@ -90,6 +90,26 @@ async function main() {
   assert.ok(Math.abs(gap - 10) < 0.05, `trailing gap ${gap}`)
   assert.ok((Sim.state.drone.x - car.x) * Math.sin(car.heading) + (Sim.state.drone.z - car.z) * Math.cos(car.heading) < 0)
 
+  // Switching to a subject already inside the follow radius: rotate, do not translate.
+  Sim.reset()
+  const person = Sim.state.actors.find((actor) => actor.id === 'person-1')
+  Sim.state.drone.x = person.x
+  Sim.state.drone.z = person.z - 5
+  const parked = { x: Sim.state.drone.x, z: Sim.state.drone.z, heading: Sim.state.drone.heading }
+  Sim.select('person-1')
+  assert.equal(Sim.state.hold, true)
+  for (let i = 0; i < 120; i += 1) Sim.update(1 / 60)
+  assert.ok(Math.abs(Sim.state.drone.x - parked.x) < 1e-9 && Math.abs(Sim.state.drone.z - parked.z) < 1e-9, 'drone moved while holding')
+  assert.ok(Math.abs(Sim.state.drone.heading - parked.heading) > 0.05, 'drone did not turn while holding')
+  assert.ok(Sim.state.drone.pitch > 1.3, 'camera did not tilt while holding')
+
+  // Once the subject leaves the radius, trailing flight resumes.
+  person.z = Sim.state.drone.z + 20
+  Sim.update(1 / 60)
+  assert.equal(Sim.state.hold, false)
+  for (let i = 0; i < 30; i += 1) Sim.update(1 / 60)
+  assert.ok(Math.abs(Sim.state.drone.z - parked.z) > 0.2, 'drone did not resume moving after leaving the radius')
+
   const { apply } = await import(pathToFileURL(path.join(ROOT, 'index.js')).href)
   const routes = []
   const ctx = {
@@ -138,7 +158,7 @@ async function main() {
     await new Promise((resolve) => server.close(resolve))
   }
 
-  console.log('PASS smoke: manifest, patch, files, locale, detail, icon, engine follow, and Host routes.')
+  console.log('PASS smoke: manifest, patch, files, locale, detail, icon, 10 m trailing, hold-radius switching, and Host routes.')
 }
 
 main().catch((error) => {
